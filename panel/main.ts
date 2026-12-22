@@ -13,7 +13,7 @@ import {
 import { shouldReset } from '../src/panel-save';
 import {
   controlFor, markEdit, markSaved, revisionAt,
-  acceptsServerValue, applyServerValue,
+  acceptsServerValue, applyServerValue, isDirty,
   viewGate, beginView, commitView, bumpView,
   type ControlState,
 } from '../src/control-state';
@@ -381,7 +381,12 @@ const applyView = (
   const tplFields = [view.tplFinished, view.tplFailed, view.tplPermission, view.tplQuestion];
   if (tplFields.some((value) => typeof value === 'string')) {
     const viewTplMode = tplFields.some((value) => typeof value === 'string' && value !== '') ? 'custom' : 'default';
-    if (applyServerValue(tplModeCtl, tplModeSelect.value, viewTplMode) !== tplModeSelect.value) {
+    // An unsaved edit in any template box keeps the current mode (and the
+    // draft editor visible) until that draft is saved or discarded; with no
+    // draft the server mode still applies, guarded by the mode control's own
+    // revision.
+    const tplDraft = EVENT_KINDS.some((kind) => isDirty(tplCtl[kind]));
+    if (!tplDraft && applyServerValue(tplModeCtl, tplModeSelect.value, viewTplMode) !== tplModeSelect.value) {
       setTplMode(viewTplMode === 'custom', false);
     }
   }

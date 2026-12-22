@@ -4,9 +4,6 @@ node_modules/
 # ESM copies of src/ built only for the test suite.
 build/
 
-# No lockfile: direct deps are pinned and esbuild is zero-transitive.
-package-lock.json
-
 # Local noise.
 .DS_Store
 *.log

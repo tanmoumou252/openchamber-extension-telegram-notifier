@@ -33,7 +33,16 @@ if (!fs.existsSync(bundle)) {
 }
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-smoke-'));
-const port = 39411;
+// An ephemeral port per run: overlapping smoke runs must never target (or be
+// answered by) another run's service.
+const freePort = async () => {
+  const probe = http.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+};
+const port = await freePort();
 const serviceToken = 'smoke-token';
 const base = `http://127.0.0.1:${port}`;
 const proxy = process.env.TG_SMOKE_PROXY ?? '';
@@ -115,6 +124,9 @@ const child = spawn(process.execPath, [bundle], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
 // Decode each stream as one UTF-8 sequence: emoji and CJK in the debug log
 // can straddle chunk boundaries and turn into U+FFFD when decoded per chunk.
 const stderrDecoder = new StringDecoder('utf8');
@@ -125,6 +137,7 @@ child.stdout.on('data', (chunk) => { log += stdoutDecoder.write(chunk); });
 
 const waitReady = async () => {
   for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (childExit) return false;
     try {
       const res = await fetch(base + '/health', {
         headers: { authorization: `Bearer ${serviceToken}` },
@@ -139,7 +152,15 @@ const waitReady = async () => {
 const preview = () => JSON.stringify(log.split('\n').slice(0, 6).join(' | '));
 
 try {
-  check('starts and answers /health', await waitReady());
+  const ready = await waitReady();
+  check('starts and answers /health', ready);
+  if (!ready) {
+    throw new Error(
+      childExit
+        ? `the service exited before becoming ready (code=${childExit.code} signal=${childExit.signal})`
+        : 'the service never became ready',
+    );
+  }
 
   const unauth = await fetch(base + '/health');
   check('rejects a request without the bearer token', unauth.status === 401, 'HTTP ' + unauth.status);

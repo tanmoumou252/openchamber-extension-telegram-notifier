@@ -448,6 +448,40 @@ test('a template-mode selection made before the initial load keeps its prefill',
   );
 });
 
+test('an unsaved template edit keeps the server mode from hiding the editors', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({
+    configured: true, chatId: '42',
+    tplFinished: 'F', tplFailed: 'X', tplPermission: 'P', tplQuestion: 'Q',
+  }));
+  assert.equal(els.get('tplMode').value, 'custom');
+
+  // Unsaved edit in one template box; the mode control itself is untouched.
+  els.get('tplFinished').value = 'EDIT';
+  els.get('tplFinished').dispatch('input');
+
+  // A broadcast carrying the stored default mode (empty templates) must not
+  // flip the mode to default and hide the editor that holds the draft.
+  host.emit({ topic: 'config-changed', data: baseView({ configured: true, chatId: '43' }) });
+  await flush();
+  assert.equal(els.get('tplMode').value, 'custom', 'the template draft keeps the current mode');
+  assert.equal(els.get('tplEditors').hidden, false, 'the draft editor stays visible');
+  assert.equal(els.get('tplFinished').value, 'EDIT', 'the draft survives the broadcast');
+
+  // A full save reconciles the draft; afterwards a server mode update applies.
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.filter((request) => request.method === 'PUT').at(-1);
+  assert.ok(put, 'the save must PUT');
+  host.resolve(put, baseView({ configured: true, chatId: '43', tplFinished: 'EDIT' }));
+  await flush();
+
+  host.emit({ topic: 'config-changed', data: baseView({ configured: true, chatId: '45' }) });
+  await flush();
+  assert.equal(els.get('tplMode').value, 'default', 'with no draft the server mode applies');
+  assert.equal(els.get('tplEditors').hidden, true, 'default mode hides the editors');
+});
+
 test('a successful full save clears the language failed shield', async () => {
   const { host, els } = await bootPanel();
   await loadWith(host, els, baseView({}));

@@ -927,11 +927,14 @@ test('a slow event body skips classification and still delivers within the windo
 });
 
 test('an in-flight judge decision uses the config snapshot from request entry', async (t) => {
+  // Judge A holds its answer until the test releases it, so the config change
+  // below is guaranteed to land while the classification is still in flight.
+  let releaseJudgeA = null;
   const judgeA = await startFakeJudge((req, res) => {
-    setTimeout(() => {
+    releaseJudgeA = () => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ answers: { message_kind: { choice: 'complete' } } }));
-    }, 400);
+    };
   });
   const judgeB = await startFakeJudge((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -950,12 +953,14 @@ test('an in-flight judge decision uses the config snapshot from request entry', 
   });
   const pending = serviceCall(port, 'POST', '/session-events', finishedEvent('Snap', 'hello'));
   assert.ok(await waitFor(() => judgeA.requests.length >= 1, 5000), 'judge A never called');
+  assert.ok(releaseJudgeA, 'judge A received a request but stored no release callback');
   const changed = await serviceCall(port, 'PUT', '/config', {
     judgeEnabled: false,
     judgeUrl: `http://127.0.0.1:${judgeB.port}/systemone`,
     tplFinished: '<placeholder:evFinished></placeholder>\nSNAPB {title}',
   });
   assert.equal(changed.status, 200);
+  releaseJudgeA?.();
   await pending;
   assert.ok(await waitFor(() => stderr().includes('SNAPA Snap'), 5000), stderr().slice(-600));
   assert.ok(!stderr().includes('SNAPB Snap'));
