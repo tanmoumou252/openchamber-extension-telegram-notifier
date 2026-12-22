@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Telegram Notifier</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+        font-size: var(--font-size, 14px);
+        line-height: 1.5;
+        color: var(--surface-foreground, #1b1b1f);
+        background: var(--surface-background, #ffffff);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 18px 20px 28px;
+      }
+
+      /* cards */
+      .card {
+        border: 1px solid var(--interactive-border, #e7e7ea);
+        background: var(--surface-elevated, #f7f7f9);
+        border-radius: 14px;
+        padding: 16px 18px;
+      }
+
+      /* top header bar */
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px 18px;
+        margin-bottom: 16px;
+      }
+      .topbar-left {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 16px;
+        min-width: 0;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .logo {
+              width: 40px;
+              height: 40px;
+              border-radius: 50%;
+              flex: 0 0 auto;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              box-shadow: 0 4px 14px rgba(34, 158, 217, 0.35);
+            }
+            .logo svg {
+              width: 100%;
+              height: 100%;
+              display: block;
+            }
+      .headtext h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: 0.2px;
+        line-height: 1.25;
+      }
+      .headtext p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--surface-muted-foreground, #8b8b93);
+      }
+
+      /* status pill */
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid var(--interactive-border, #e7e7ea);
+        background: var(--surface-background, #ffffff);
+        transition: border-color 0.2s, background 0.2s;
+        max-width: 100%;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+        background: var(--surface-muted-foreground, #9a9aa2);
+        transition: background 0.2s, box-shadow 0.2s;
+      }
+      .status[data-state="ok"] .dot {
+        background: var(--status-success, #4a9e4a);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success, #4a9e4a) 22%, transparent);
+      }
+      .status[data-state="warn"] .dot {
+        background: var(--status-warning, #c67f13);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning, #c67f13) 22%, transparent);
+      }
+      .status[data-state="error"] .dot {
+        background: var(--status-error, #da5b4a);
+      }
+      .status[data-state="ok"] {
+        border-color: color-mix(in srgb, var(--status-success, #4a9e4a) 40%, transparent);
+        background: color-mix(in srgb, var(--status-success, #4a9e4a) 8%, var(--surface-background, #fff));
+      }
+      .status[data-state="warn"] {
+        border-color: color-mix(in srgb, var(--status-warning, #c67f13) 40%, transparent);
+      }
+
+      /* header actions */
+      .topbar-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        margin-inline-start: auto;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+      }
+      .btn {
+        padding: 9px 16px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        border: 1px solid transparent;
+        white-space: nowrap;
+        transition: filter 0.15s, background 0.15s, opacity 0.15s, transform 0.05s;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn svg {
+        width: 15px;
+        height: 15px;
+        flex: 0 0 auto;
+      }
+      .btn.primary {
+        background: var(--primary, #4a90d9);
+        color: var(--primary-foreground, #fff);
+        min-width: 104px;
+      }
+      .btn.primary:hover {
+        filter: brightness(1.06);
+      }
+      .btn.ghost {
+        background: var(--surface-background, transparent);
+        border-color: var(--interactive-border, #dcdce1);
+        color: inherit;
+      }
+      .btn.ghost:hover {
+        background: var(--interactive-hover, rgba(0, 0, 0, 0.05));
+      }
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .result {
+        font-size: 12px;
+        min-height: 16px;
+        text-align: end;
+        transition: color 0.15s;
+      }
+      .result:empty {
+        display: none;
+      }
+      .result.ok {
+        color: var(--status-success, #4a9e4a);
+      }
+      .result.err {
+        color: var(--status-error, #da5b4a);
+      }
+      .result.info {
+        color: var(--surface-muted-foreground, #8b8b93);
+      }
+      @media (max-width: 819px) {
+        .topbar-right {
+          width: 100%;
+          align-items: stretch;
+        }
+        .actions {
+          width: 100%;
+        }
+        .actions .btn {
+          flex: 1;
+        }
+        .result {
+          text-align: center;
+        }
+      }
+
+      /* main 2-column layout */
+      .main-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+      @media (min-width: 820px) {
+        .main-grid {
+          grid-template-columns: minmax(330px, 390px) minmax(0, 1fr);
+        }
+      }
+      .col-side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .col-main {
+        min-width: 0;
+      }
+
+      /* fields */
+      .field {
+        margin-bottom: 15px;
+      }
+      .field:last-child {
+        margin-bottom: 0;
+      }
+      .lab {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      .lab svg {
+        width: 14px;
+        height: 14px;
+        opacity: 0.7;
+        flex: 0 0 auto;
+      }
+      .inputwrap {
+        position: relative;
+      }
+      input:not([type="checkbox"]),
+      select,
+      textarea {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--interactive-border, #dcdce1);
+        background: var(--surface-background, #ffffff);
+        color: inherit;
+        font-size: 13px;
+        font-family: inherit;
+        transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      }
+
+      /* textarea with hand-drawn rounded corner capsule handle */
+      .ta-wrap {
+        position: relative;
+        display: block;
+      }
+      .ta-wrap::after {
+        content: "";
+        position: absolute;
+        inset-inline-end: 2px;
+        bottom: 2px;
+        width: 16px;
+        height: 16px;
+        pointer-events: none;
+        background-color: var(--surface-muted-foreground, #8b8b93);
+        opacity: 0.55;
+        transition: background-color 0.15s, opacity 0.15s;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13 5V8a5 5 0 0 1-5 5H5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13 5V8a5 5 0 0 1-5 5H5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+      }
+      [dir="rtl"] .ta-wrap::after {
+        transform: scaleX(-1);
+      }
+      .ta-wrap:has(textarea:hover)::after {
+        opacity: 0.9;
+      }
+      .ta-wrap:has(textarea:focus)::after {
+        opacity: 1;
+        background-color: var(--primary, #4a90d9);
+      }
+
+      textarea {
+        display: block;
+        resize: vertical;
+        min-height: 108px;
+        padding: 10px 14px 12px 12px;
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+      /* 隐藏原生斜线拉伸手柄，保留右下角拖拽热区（不要给 textarea 设 scrollbar-width） */
+      textarea::-webkit-resizer {
+        appearance: none;
+        background: transparent;
+      }
+      /* 细圆角滚动条，底部留出 18px 避免压住圆角手柄 */
+      textarea::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      textarea::-webkit-scrollbar-track {
+        background: transparent;
+        margin: 8px 0 18px;
+      }
+      textarea::-webkit-scrollbar-thumb {
+        background-color: color-mix(in srgb, var(--surface-muted-foreground, #8b8b93) 45%, transparent);
+        border: 3px solid transparent;
+        background-clip: content-box;
+        border-radius: 999px;
+      }
+      textarea::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(in srgb, var(--surface-muted-foreground, #8b8b93) 75%, transparent);
+      }
+      textarea::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+
+      /* select & dropdown popup */
+      select {
+        cursor: pointer;
+        appearance: none;
+        padding-inline-end: 30px;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8b93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 10px center;
+        background-size: 14px;
+      }
+      [dir="rtl"] select {
+        background-position: left 10px center;
+      }
+      /* 旧内核兜底：避免系统原生弹窗出现白底或文字对比度异常 */
+      select option,
+      select optgroup {
+        background: var(--surface-elevated, #2c2525);
+        color: var(--surface-foreground, #f3ecec);
+      }
+      /* 现代 Chromium / Electron (135+)：完全自定义下拉弹窗 */
+      @supports (appearance: base-select) {
+        select,
+        select::picker(select) {
+          appearance: base-select;
+        }
+        select {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding-inline-end: 10px;
+          background-image: none;
+        }
+        select::picker-icon {
+          color: var(--surface-muted-foreground, #8b8b93);
+          font-size: 11px;
+          transition: rotate 0.16s ease;
+        }
+        select:open::picker-icon {
+          rotate: 180deg;
+        }
+        select::picker(select) {
+          margin-block: 6px;
+          padding: 5px;
+          border: 1px solid var(--interactive-border, #4d4343);
+          border-radius: 11px;
+          background: var(--surface-elevated, #2c2525);
+          color: var(--surface-foreground, #f3ecec);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+          max-block-size: 280px;
+          overflow-y: auto;
+          scrollbar-width: thin;
+          scrollbar-color: var(--interactive-border, #555) transparent;
+        }
+        select option {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 7px 10px;
+          border-radius: 7px;
+          font-size: 13px;
+          line-height: 1.35;
+          white-space: nowrap;
+          cursor: pointer;
+          background: transparent;
+          color: var(--surface-foreground, #f3ecec);
+        }
+        select option:hover,
+        select option:focus-visible {
+          background: var(--interactive-hover, rgba(127, 127, 127, 0.14));
+          outline: none;
+        }
+        select option:checked {
+          background: color-mix(in srgb, var(--primary, #4a90d9) 16%, transparent);
+          font-weight: 600;
+        }
+        select option::checkmark {
+          order: 2;
+          margin-inline-start: auto;
+          color: var(--primary, #4a90d9);
+          font-size: 12px;
+        }
+      }
+
+      input.mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        letter-spacing: 0.25px;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--surface-muted-foreground, #a5a5ad);
+        opacity: 0.75;
+      }
+      input:not([type="checkbox"]):focus,
+      select:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--primary, #4a90d9);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #4a90d9) 20%, transparent);
+      }
+      .has-toggle input {
+        padding-inline-end: 40px;
+      }
+      .toggle {
+        position: absolute;
+        inset-inline-end: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 28px;
+        height: 28px;
+        border: none;
+        background: transparent;
+        color: var(--surface-muted-foreground, #8b8b93);
+        cursor: pointer;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.15s, color 0.15s;
+      }
+      .toggle:hover {
+        background: var(--interactive-hover, rgba(0, 0, 0, 0.06));
+        color: var(--surface-foreground, #1b1b1f);
+      }
+      .toggle svg {
+        width: 16px;
+        height: 16px;
+      }
+      .hint {
+        margin-top: 6px;
+        font-size: 11.5px;
+        color: var(--surface-muted-foreground, #8b8b93);
+        line-height: 1.5;
+      }
+      .hint b {
+        color: var(--surface-foreground, #1b1b1f);
+        font-weight: 600;
+      }
+      .hint code,
+      .steps code {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        background: var(--surface-muted, rgba(127, 127, 127, 0.14));
+        padding: 1px 5px;
+        border-radius: 5px;
+        font-size: 11px;
+        word-break: break-all;
+      }
+
+      /* divider */
+      .divider {
+        height: 1px;
+        background: var(--interactive-border, #e7e7ea);
+        margin: 14px 0;
+      }
+
+      /* language row */
+      .langrow {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .langrow .field {
+        margin-bottom: 0;
+        min-width: 0;
+      }
+
+      /* switch toggle for Jev judge */
+      .switch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .switch-row .lab {
+        margin-bottom: 0;
+        cursor: pointer;
+      }
+      input[type="checkbox"].switch {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 38px;
+        height: 22px;
+        flex: 0 0 auto;
+        margin: 0;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid var(--interactive-border, #dcdce1);
+        background: var(--surface-muted, rgba(127, 127, 127, 0.25));
+        position: relative;
+        cursor: pointer;
+        transition: background 0.18s, border-color 0.18s;
+      }
+      input[type="checkbox"].switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        inset-inline-start: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        transition: transform 0.18s;
+      }
+      input[type="checkbox"].switch:checked {
+        background: var(--primary, #4a90d9);
+        border-color: var(--primary, #4a90d9);
+      }
+      input[type="checkbox"].switch:checked::after {
+        transform: translateX(16px);
+      }
+      [dir="rtl"] input[type="checkbox"].switch:checked::after {
+        transform: translateX(-16px);
+      }
+      input[type="checkbox"].switch:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #4a90d9) 25%, transparent);
+      }
+
+      .source-pill {
+        margin-top: 10px;
+        padding: 8px 11px;
+        border-radius: 9px;
+        border: 1px solid var(--interactive-border, #e7e7ea);
+        background: var(--surface-background, #ffffff);
+        font-size: 11.5px;
+        color: var(--surface-foreground, #1b1b1f);
+      }
+      .judge-grid {
+        margin-top: 12px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+      @media (min-width: 500px) {
+        .judge-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .judge-grid .span-2 {
+          grid-column: 1 / -1;
+        }
+      }
+      .judge-grid .tplrow {
+        margin-top: 0;
+      }
+
+      /* templates card */
+      .tpl-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 14px;
+        margin-bottom: 10px;
+      }
+      .tpl-head .lab {
+        margin-bottom: 0;
+        font-size: 13.5px;
+      }
+      .tpl-head select {
+        width: auto;
+        min-width: 190px;
+      }
+      .tpl-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      @media (min-width: 600px) {
+        .tpl-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .tplrow {
+        margin-top: 0;
+        min-width: 0;
+      }
+      .tplrow .lab {
+        font-size: 12px;
+      }
+
+      /* variable quick reference */
+      .varhelp {
+        margin-top: 14px;
+        border: 1px solid var(--interactive-border, #e7e7ea);
+        border-radius: 11px;
+        background: var(--surface-background, #ffffff);
+        padding: 10px 12px;
+      }
+      .varhelp summary {
+        cursor: pointer;
+        font-size: 12.5px;
+        font-weight: 600;
+        user-select: none;
+      }
+      .vartable {
+        display: block;
+        width: 100%;
+        margin-top: 10px;
+      }
+      .vartable tbody {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 6px 12px;
+      }
+      @media (min-width: 600px) {
+        .vartable tbody {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .vartable tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 8px;
+        padding: 5px 8px;
+        border-radius: 7px;
+        background: var(--surface-elevated, #f7f7f9);
+      }
+      .vartable td {
+        border: none;
+        padding: 0;
+        font-size: 11.5px;
+        color: var(--surface-muted-foreground, #8b8b93);
+      }
+      .vartable code {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11px;
+        color: var(--primary, #4a90d9);
+        background: var(--surface-muted, rgba(127, 127, 127, 0.14));
+        white-space: nowrap;
+      }
+
+      /* help */
+      .help {
+        margin-top: 14px;
+        border-top: 1px solid var(--interactive-border, #e7e7ea);
+        padding-top: 12px;
+      }
+      .help summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--surface-muted-foreground, #6b6b73);
+        user-select: none;
+      }
+      .help summary::-webkit-details-marker {
+        display: none;
+      }
+      .help summary > svg {
+        width: 15px;
+        height: 15px;
+        flex: 0 0 auto;
+      }
+      .help summary .chev {
+        margin-inline-start: auto;
+        transition: transform 0.2s;
+      }
+      .help[open] summary .chev {
+        transform: rotate(90deg);
+      }
+      [dir="rtl"] .help[open] summary .chev {
+        transform: rotate(-90deg);
+      }
+      .steps {
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--surface-muted-foreground, #6b6b73);
+        line-height: 1.6;
+      }
+      .steps ol {
+        margin: 0;
+        padding-inline-start: 20px;
+      }
+      .steps li {
+        margin: 6px 0;
+      }
+      .steps b {
+        color: var(--surface-foreground, #1b1b1f);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- Top bar: Brand + Status + Actions -->
+      <div class="card topbar">
+        <div class="topbar-left">
+          <div class="header">
+          <div class="logo">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <defs>
+                            <linearGradient id="tg-grad" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse">
+                              <stop offset="0" stop-color="#2AABEE" />
+                              <stop offset="1" stop-color="#229ED9" />
+                            </linearGradient>
+                          </defs>
+                          <circle cx="12" cy="12" r="11" fill="#FFFFFF" />
+                          <path
+                            fill="url(#tg-grad)"
+                            d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"
+                          />
+                        </svg>
+                      </div>
+            <div class="headtext">
+              <h1 data-i18n="appTitle">Telegram Notifier</h1>
+              <p data-i18n="appSubtitle"></p>
+            </div>
+          </div>
+
+          <div class="status" id="status" data-state="off" role="status" aria-live="polite">
+            <span class="dot"></span>
+            <span id="statusText"></span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="actions">
+            <button type="button" class="btn ghost" id="test">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+              <span id="testLabel"></span>
+            </button>
+            <button type="button" class="btn primary" id="save">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                <path d="M17 21v-8H7v8M7 3v5h8" />
+              </svg>
+              <span id="saveLabel"></span>
+            </button>
+          </div>
+          <div class="result info" id="result" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Main 2-column content -->
+      <div class="main-grid">
+        <!-- Left column: Connection + Language & Judge -->
+        <div class="col-side">
+          <div class="card">
+            <div class="field">
+              <label class="lab" for="token">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="7.5" cy="15.5" r="4.5" />
+                  <path d="M10.7 12.3 21 2M16.5 6.5 19 9M13.5 9.5 15.5 11.5" />
+                </svg>
+                <span data-i18n="lblToken"></span>
+              </label>
+              <div class="inputwrap has-toggle">
+                <input type="password" id="token" autocomplete="off" spellcheck="false" dir="ltr" />
+                <button type="button" class="toggle" id="tokenToggle" aria-label="Show / hide token">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="eyeIcon"></svg>
+                </button>
+              </div>
+              <div class="hint" id="tokenHint"></div>
+            </div>
+
+            <div class="field">
+              <label class="lab" for="chat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="9" x2="20" y2="9" />
+                  <line x1="4" y1="15" x2="20" y2="15" />
+                  <line x1="10" y1="3" x2="8" y2="21" />
+                  <line x1="16" y1="3" x2="14" y2="21" />
+                </svg>
+                <span data-i18n="lblChat"></span>
+              </label>
+              <div class="inputwrap">
+                <input type="text" class="mono" id="chat" autocomplete="off" spellcheck="false" dir="ltr" />
+              </div>
+              <div class="hint" id="chatHint"></div>
+            </div>
+
+            <div class="field">
+              <label class="lab" for="proxy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8" />
+                  <path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z" />
+                </svg>
+                <span data-i18n="lblProxy"></span>
+              </label>
+              <div class="inputwrap">
+                <input type="text" class="mono" id="proxy" autocomplete="off" spellcheck="false" dir="ltr" />
+              </div>
+              <div class="hint" id="proxyHint"></div>
+            </div>
+
+            <details class="help">
+              <summary>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 16v-4M12 8h.01" />
+                </svg>
+                <span data-i18n="helpTitle"></span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </summary>
+              <div class="steps">
+                <ol>
+                  <li data-i18n-html="help1"></li>
+                  <li data-i18n-html="help2"></li>
+                  <li data-i18n-html="help3"></li>
+                  <li data-i18n-html="help4"></li>
+                </ol>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="langrow">
+              <div class="field">
+                <label class="lab" for="uiLang">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="14" rx="2" />
+                    <path d="M7 20h10M9.5 9.5h5M12 9.5V13" />
+                  </svg>
+                  <span data-i18n="lblUiLang"></span>
+                </label>
+                <select id="uiLang"></select>
+              </div>
+              <div class="field">
+                <label class="lab" for="msgLang">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4a9 9 0 0 1-3.9-.9L3 20l1.2-4.5A8.4 8.4 0 1 1 21 11.5z" />
+                  </svg>
+                  <span data-i18n="lblMsgLang"></span>
+                </label>
+                <select id="msgLang"></select>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="field">
+              <div class="switch-row">
+                <label class="lab" for="judgeEnabled">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v18M5 8h14M7 8l-3 6a3 3 0 0 0 6 0zM17 8l-3 6a3 3 0 0 0 6 0z" />
+                  </svg>
+                  <span data-i18n="lblJudge"></span>
+                </label>
+                <input type="checkbox" class="switch" id="judgeEnabled" />
+              </div>
+              <div class="hint" id="judgeHint"></div>
+              <div class="source-pill" id="judgeSourceNote"></div>
+              <div id="judgeFields" class="judge-grid" hidden>
+                <div class="tplrow">
+                  <label class="lab" for="judgeFormat"><span data-i18n="lblJudgeFormat"></span></label>
+                  <select id="judgeFormat">
+                    <option value="systemone">System One</option>
+                    <option value="decisions">Decisions</option>
+                  </select>
+                </div>
+                <div class="tplrow">
+                  <label class="lab" for="judgeModel"><span data-i18n="lblJudgeModel"></span></label>
+                  <input type="text" class="mono" id="judgeModel" autocomplete="off" spellcheck="false" dir="ltr" />
+                </div>
+                <div class="tplrow span-2">
+                  <label class="lab" for="judgeUrl"><span data-i18n="lblJudgeUrl"></span></label>
+                  <input type="text" class="mono" id="judgeUrl" autocomplete="off" spellcheck="false" dir="ltr" />
+                </div>
+                <div class="tplrow span-2">
+                  <label class="lab" for="judgeKey"><span data-i18n="lblJudgeKey"></span></label>
+                  <div class="inputwrap has-toggle">
+                    <input type="password" id="judgeKey" autocomplete="off" spellcheck="false" dir="ltr" />
+                    <button type="button" class="toggle" id="judgeKeyToggle" aria-label="Show / hide key">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="judgeEyeIcon"></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right column: Message templates -->
+        <div class="col-main">
+          <div class="card">
+            <div class="tpl-head">
+              <label class="lab" for="tplMode">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6M9 13h6M9 17h4" />
+                </svg>
+                <span data-i18n="lblTemplate"></span>
+              </label>
+              <select id="tplMode">
+                <option value="default" data-i18n="tplModeDefault"></option>
+                <option value="custom" data-i18n="tplModeCustom"></option>
+              </select>
+            </div>
+            <div class="hint" id="tplHint"></div>
+
+            <div id="tplEditors" hidden>
+              <div class="tpl-grid">
+                <div class="tplrow">
+                  <label class="lab" for="tplFinished"><span data-i18n="evFinished"></span></label>
+                  <div class="ta-wrap">
+                    <textarea id="tplFinished" rows="4" spellcheck="false" dir="auto"></textarea>
+                  </div>
+                </div>
+                <div class="tplrow">
+                  <label class="lab" for="tplFailed"><span data-i18n="evFailed"></span></label>
+                  <div class="ta-wrap">
+                    <textarea id="tplFailed" rows="4" spellcheck="false" dir="auto"></textarea>
+                  </div>
+                </div>
+                <div class="tplrow">
+                  <label class="lab" for="tplPermission"><span data-i18n="evPermission"></span></label>
+                  <div class="ta-wrap">
+                    <textarea id="tplPermission" rows="4" spellcheck="false" dir="auto"></textarea>
+                  </div>
+                </div>
+                <div class="tplrow">
+                  <label class="lab" for="tplQuestion"><span data-i18n="evQuestion"></span></label>
+                  <div class="ta-wrap">
+                    <textarea id="tplQuestion" rows="4" spellcheck="false" dir="auto"></textarea>
+                  </div>
+                </div>
+              </div>
+              <details class="varhelp">
+                <summary><span data-i18n="tplVarTableTitle"></span></summary>
+                <div class="hint" id="tplVarNote"></div>
+                <table class="vartable" id="tplVarTable"></table>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="./main.js"></script>
+  </body>
+</html>

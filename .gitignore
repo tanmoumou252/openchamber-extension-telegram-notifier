@@ -1,0 +1,22 @@
+# Dependencies are never shipped: the bundles below are self-contained.
+node_modules/
+
+# ESM copies of src/ built only for the test suite.
+build/
+
+# No lockfile: direct deps are pinned and esbuild is zero-transitive.
+package-lock.json
+
+# Local noise.
+.DS_Store
+*.log
+npm-debug.log*
+
+# Editor
+.vscode/
+.idea/
+
+# NOTE: panel/main.js and service/main.js are intentionally committed.
+# OpenChamber never builds TypeScript at install time, so a repo without the
+# compiled bundles fails as `missing-build`. Do not add them here.
+.kilo/

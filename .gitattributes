@@ -1,0 +1,8 @@
+# Keep line endings stable so the committed bundles compare byte-for-byte
+# across machines (npm run verify), independent of core.autocrlf.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.svg text eol=lf

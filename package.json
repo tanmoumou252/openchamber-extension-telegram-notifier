@@ -1,0 +1,79 @@
+{
+  "name": "openchamber-extension-telegram-notifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenChamber extension: pushes session events (finished, failed, permission, question) to Telegram.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tanmoumou252/openchamber-extension-telegram-notifier.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tanmoumou252/openchamber-extension-telegram-notifier/issues"
+  },
+  "homepage": "https://github.com/tanmoumou252/openchamber-extension-telegram-notifier#readme",
+  "keywords": [
+    "openchamber",
+    "openchamber-extension",
+    "telegram",
+    "notifications",
+    "session-events"
+  ],
+  "files": [
+    "package.json",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "icon.svg",
+    "panel/index.html",
+    "panel/main.js",
+    "service/main.js"
+  ],
+  "scripts": {
+    "build": "npm run build:service && npm run build:panel",
+    "build:service": "esbuild service/main.ts --bundle --platform=node --format=cjs --target=node18 --charset=utf8 --outfile=service/main.js",
+    "build:panel": "esbuild panel/main.ts --bundle --platform=browser --format=iife --target=es2020 --charset=utf8 --minify --outfile=panel/main.js",
+    "build:libs": "esbuild src/i18n.ts --format=esm --target=es2020 --charset=utf8 --outfile=build/i18n.mjs && esbuild src/format.ts --bundle --platform=node --format=esm --target=es2020 --charset=utf8 --outfile=build/format.mjs && esbuild src/panel-save.ts --format=esm --target=es2020 --charset=utf8 --outfile=build/panel-save.mjs && esbuild src/template.ts --format=esm --target=es2020 --charset=utf8 --outfile=build/template.mjs && esbuild src/judge.ts --format=esm --target=es2020 --platform=node --charset=utf8 --outfile=build/judge.mjs && esbuild src/control-state.ts --format=esm --target=es2020 --charset=utf8 --outfile=build/control-state.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "pretest": "npm run build:libs",
+    "test": "node --test",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "check": "npm run build && node scripts/guest-check.mjs",
+    "verify": "npm run build && git diff --exit-code service/main.js panel/main.js",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "@openchamber/sdk": "2.11.0",
+    "@types/node": "22.18.8",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.7.0"
+    },
+    "contributes": {
+      "panel": {
+        "id": "telegram-notifier",
+        "name": "Telegram Notifier",
+        "icon": "icon.svg",
+        "entry": "panel/index.html"
+      },
+      "page": true,
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host"
+      },
+      "sessionEvents": {
+        "events": [
+          "turn-finished",
+          "turn-failed",
+          "permission-asked",
+          "question-asked"
+        ],
+        "content": true
+      }
+    }
+  }
+}
