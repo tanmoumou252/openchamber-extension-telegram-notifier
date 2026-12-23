@@ -25,6 +25,7 @@ const ELEMENT_IDS = [
   'tplFinished', 'tplFailed', 'tplPermission', 'tplQuestion',
   'judgeEnabled', 'judgeFields', 'judgeFormat', 'judgeUrl', 'judgeKey', 'judgeModel',
   'judgeHint', 'judgeSourceNote', 'judgeKeyToggle', 'judgeEyeIcon',
+  'ghLink',
 ];
 
 class FakeElement {
@@ -44,6 +45,8 @@ class FakeElement {
     this.children = [];
     this.attributes = new Map();
     this.listeners = new Map();
+    this.clicks = 0;
+    this.style = {};
   }
 
   // A real <select> ignores a value that matches none of its options (value
@@ -73,20 +76,37 @@ class FakeElement {
   appendChild(child) { this.children.push(child); return child; }
 
   querySelector(selector) {
+    // Bare tag selectors: the resize-handle injection looks up `textarea`.
+    if (/^[a-zA-Z]+$/.test(selector)) {
+      const tag = selector.toUpperCase();
+      return this.children.find((child) => child.tagName === tag) ?? null;
+    }
     const match = /^(\w+)\[value="([^"]*)"\]$/.exec(selector);
     if (!match) return null;
     const tag = match[1].toUpperCase();
     return this.children.find((child) => child.tagName === tag && child.value === match[2]) ?? null;
   }
 
+  // The drag handler reads the pre-drag height from here.
+  getBoundingClientRect() { return { height: 108, width: 200, top: 0, left: 0 }; }
+
   insertRow() { const row = new FakeElement('tr'); this.children.push(row); return row; }
   insertCell() { const cell = new FakeElement('td'); this.children.push(cell); return cell; }
+
+  // The repository-link fallback activates a synthetic anchor; model the
+  // activation so tests can observe it, and the disposal call so it is safe.
+  click() { this.clicks += 1; this.dispatch('click'); }
+  remove() { /* disposable synthetic node */ }
 }
 
 const makeDocument = () => {
   const elements = new Map();
+  const created = [];
+  const body = new FakeElement('body');
+  const SELECT_IDS = new Set(['uiLang', 'msgLang', 'tplMode', 'judgeFormat']);
+  const TEXTAREA_IDS = new Set(['tplFinished', 'tplFailed', 'tplPermission', 'tplQuestion']);
   for (const id of ELEMENT_IDS) {
-    const tag = id === 'uiLang' || id === 'msgLang' ? 'select' : 'div';
+    const tag = SELECT_IDS.has(id) ? 'select' : TEXTAREA_IDS.has(id) ? 'textarea' : 'div';
     elements.set(id, new FakeElement(tag, id));
   }
   // Static [data-i18n] / [data-i18n-html] labels from panel/index.html;
@@ -102,17 +122,28 @@ const makeDocument = () => {
     el.dataset.i18nHtml = key;
     return el;
   });
+  // The panel injects a .ta-resize handle into every .ta-wrap; model the four
+  // template textareas inside their wrappers so the injection is observable.
+  const wraps = [];
+  for (const id of ['tplFinished', 'tplFailed', 'tplPermission', 'tplQuestion']) {
+    const wrap = new FakeElement('div');
+    wrap.appendChild(elements.get(id));
+    wraps.push(wrap);
+  }
   return {
     elements,
+    created,
     i18nLabels,
     i18nHtmlLabels,
     document: {
       documentElement: new FakeElement('html'),
+      body,
       getElementById: (id) => elements.get(id) ?? null,
-      createElement: (tag) => new FakeElement(tag),
+      createElement: (tag) => { const el = new FakeElement(tag); created.push(el); return el; },
       querySelectorAll: (selector) => {
         if (selector === '[data-i18n]') return i18nLabels;
         if (selector === '[data-i18n-html]') return i18nHtmlLabels;
+        if (selector === '.ta-wrap') return wraps;
         return [];
       },
     },
@@ -127,9 +158,15 @@ const makeHost = () => {
   const requests = [];
   const serviceEventHandlers = [];
   const localeHandlers = [];
+  const openUrlCalls = [];
+  const toastCalls = [];
   let readyHandler = null;
   return {
     requests,
+    openUrlCalls,
+    openUrl: (url) => { openUrlCalls.push(url); return Promise.resolve(); },
+    toastCalls,
+    toast: (request) => { toastCalls.push(request); return Promise.resolve(); },
     serviceRequest: (request) => new Promise((resolve, reject) => requests.push({ ...request, resolve, reject })),
     onServiceEvent: (handler) => serviceEventHandlers.push(handler),
     onLocale: (handler) => localeHandlers.push(handler),
@@ -183,7 +220,7 @@ const bootPanel = async () => {
     __panelHost: host,
   });
   vm.runInContext(code, context);
-  return { host, els: doc.elements, labels: doc.i18nLabels, htmlLabels: doc.i18nHtmlLabels };
+  return { host, els: doc.elements, labels: doc.i18nLabels, htmlLabels: doc.i18nHtmlLabels, created: doc.created };
 };
 
 const baseView = (overrides) => ({
@@ -339,7 +376,10 @@ test('a partial judge edit saves through when a client config is available, and 
       undefined,
       'the incomplete edit must be refused without a fallback',
     );
-    assert.equal(els.get('result').textContent, stringsFor('en').judgeRequired);
+    assert.ok(
+      host.toastCalls.some((call) => call.kind === 'error' && call.message === stringsFor('en').judgeRequired),
+      JSON.stringify(host.toastCalls),
+    );
   }
 });
 
@@ -480,6 +520,270 @@ test('an unsaved template edit keeps the server mode from hiding the editors', a
   await flush();
   assert.equal(els.get('tplMode').value, 'default', 'with no draft the server mode applies');
   assert.equal(els.get('tplEditors').hidden, true, 'default mode hides the editors');
+});
+
+test('the repository link opens through the host and follows the locale tooltip', async () => {
+  const { host, els } = await bootPanel();
+  const link = els.get('ghLink');
+  assert.equal(link.title, stringsFor('en').linkRepo, 'the tooltip starts in English');
+  assert.equal(link.getAttribute('aria-label'), stringsFor('en').linkRepo);
+
+  host.fireLocale('zh-CN');
+  assert.equal(link.title, stringsFor('zh-CN').linkRepo, 'the tooltip follows the locale');
+
+  link.dispatch('click', { preventDefault: () => {} });
+  assert.deepEqual(
+    host.openUrlCalls,
+    ['https://github.com/tanmoumou252/openchamber-extension-telegram-notifier'],
+    'the click must open the repository through the host bridge',
+  );
+});
+
+test('the repository link falls back to native navigation when the host open rejects', async () => {
+  const { host, els, created } = await bootPanel();
+  host.openUrl = () => Promise.reject(new Error('host cannot open'));
+  const link = els.get('ghLink');
+  let prevented = false;
+  link.dispatch('click', { preventDefault: () => { prevented = true; } });
+  await flush();
+  assert.ok(prevented, 'the click is intercepted while the host request is in flight');
+  const fallback = created.find((el) => el.tagName === 'A' && el.clicks > 0);
+  assert.ok(fallback, 'a native anchor was activated as fallback');
+  assert.equal(fallback.href, 'https://github.com/tanmoumou252/openchamber-extension-telegram-notifier');
+});
+
+test('the repository link navigates natively when the host bridge lacks openUrl', async () => {
+  const { host, els, created } = await bootPanel();
+  delete host.openUrl;
+  const link = els.get('ghLink');
+  let prevented = false;
+  link.dispatch('click', { preventDefault: () => { prevented = true; } });
+  await flush();
+  assert.equal(prevented, false, 'the default navigation is left intact');
+  assert.equal(
+    created.find((el) => el.tagName === 'A' && el.clicks > 0),
+    undefined,
+    'no synthetic fallback is needed when the anchor can navigate itself',
+  );
+});
+
+test('the hand-drawn capsule is the single resize handle and drags the template height', async () => {
+  const { created, els } = await bootPanel();
+  const handles = created.filter((el) => el.className === 'ta-resize');
+  assert.equal(handles.length, 4, 'one capsule handle per template textarea');
+  const handle = handles[0];
+  const area = els.get('tplFinished');
+  handle.dispatch('pointerdown', { clientY: 100, pointerId: 1, preventDefault: () => {} });
+  handle.dispatch('pointermove', { clientY: 168, pointerId: 1 });
+  assert.equal(area.style.height, '176px', 'drag grows the textarea from the 108px baseline');
+  handle.dispatch('pointerup', { pointerId: 1 });
+  handle.dispatch('pointermove', { clientY: 300, pointerId: 1 });
+  assert.equal(area.style.height, '176px', 'no resize after release');
+  handle.dispatch('pointerdown', { clientY: 500, pointerId: 2, preventDefault: () => {} });
+  handle.dispatch('pointermove', { clientY: 100, pointerId: 2 });
+  assert.equal(area.style.height, '108px', 'the template height floor holds');
+});
+
+test('the resize drag tracks a single pointerId and ignores other pointers', async () => {
+  const { created, els } = await bootPanel();
+  const handle = created.find((el) => el.className === 'ta-resize');
+  const area = els.get('tplFinished');
+  const ev = (type, pointerId, clientY) => handle.dispatch(type, { pointerId, clientY, preventDefault: () => {} });
+  ev('pointerdown', 1, 100);
+  ev('pointerdown', 2, 200); // second start is ignored while pointer 1 drags
+  ev('pointermove', 2, 260); // events from another pointer change nothing
+  assert.equal(area.style.height, undefined, 'other pointer events change nothing');
+  ev('pointermove', 1, 168);
+  assert.equal(area.style.height, '176px', 'the owning pointer drags');
+  ev('pointerup', 2, 0); // ending another pointer keeps the drag alive
+  ev('pointermove', 1, 200);
+  assert.equal(area.style.height, '208px', 'the drag survives another pointer ending');
+  ev('pointerup', 1, 0); // the owning pointer ends the drag
+  ev('pointermove', 1, 400);
+  assert.equal(area.style.height, '208px', 'no drag after release');
+});
+
+test('a stale save toast resolving after a newer inline error cannot clobber it', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  let resolveSaveToast = null;
+  host.toast = (req) => (req.message === stringsFor('en').resSaved
+    ? new Promise((resolve) => { resolveSaveToast = resolve; })
+    : Promise.reject(new Error('host refused')));
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  host.resolve(put, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  assert.ok(resolveSaveToast, 'the save toast must be in flight');
+  // The Test failure's toast is refused, so its fallback lands inline while
+  // the save toast is still pending.
+  els.get('test').dispatch('click');
+  await flush();
+  const testReq = host.requests.filter((request) => request.method === 'POST' && request.path === '/test').at(-1);
+  host.resolve(testReq, { ok: false, error: 'boom' });
+  await flush();
+  assert.ok(els.get('result').textContent.includes('boom'), 'the newer failure is inline');
+  resolveSaveToast();
+  await flush();
+  assert.ok(
+    els.get('result').textContent.includes('boom'),
+    'the stale toast resolution must not clear the newer inline error',
+  );
+});
+
+test('a stale save toast rejecting after a newer toast success cannot overwrite it', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  let rejectSaveToast = null;
+  host.toast = (req) => (req.message === stringsFor('en').resSaved
+    ? new Promise((_resolve, reject) => { rejectSaveToast = reject; })
+    : Promise.resolve());
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  host.resolve(put, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  assert.ok(rejectSaveToast, 'the save toast must be in flight');
+  els.get('test').dispatch('click');
+  await flush();
+  const testReq = host.requests.filter((request) => request.method === 'POST' && request.path === '/test').at(-1);
+  host.resolve(testReq, { ok: true });
+  await flush();
+  assert.equal(els.get('result').textContent, '', 'the newer toast success cleared the inline region');
+  rejectSaveToast(new Error('host refused'));
+  await flush();
+  assert.equal(
+    els.get('result').textContent,
+    '',
+    'the stale toast rejection must not write the older success line',
+  );
+});
+
+test('overlapping pending toasts: the older settling first cannot suppress the newer fallback', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  const pending = [];
+  host.toast = (req) => new Promise((resolve, reject) => { pending.push({ req, resolve, reject }); });
+  els.get('save').dispatch('click');
+  await flush();
+  host.resolve(host.requests.find((request) => request.method === 'PUT'), baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  els.get('test').dispatch('click');
+  await flush();
+  host.resolve(host.requests.filter((request) => request.method === 'POST' && request.path === '/test').at(-1), { ok: true });
+  await flush();
+  assert.equal(pending.length, 2, 'both toasts are pending before either settles');
+  pending[0].resolve(); // the older save toast settles first
+  await flush();
+  assert.equal(
+    els.get('result').textContent,
+    '',
+    'the older completion applies nothing while a newer toast is in flight',
+  );
+  pending[1].reject(new Error('host refused')); // the newer toast fails delivery
+  await flush();
+  assert.equal(
+    els.get('result').textContent,
+    stringsFor('en').resSent,
+    'the newest toast inline fallback survives the older completion',
+  );
+});
+
+test('a rejected host toast keeps the inline success line', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  let calls = 0;
+  host.toast = () => { calls += 1; return Promise.reject(new Error('host refused')); };
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  host.resolve(put, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  assert.equal(calls, 1, 'the host toast was attempted once');
+  assert.equal(
+    els.get('result').textContent,
+    stringsFor('en').resSaved,
+    'the inline success line survives a rejected toast (and no unhandled rejection escaped)',
+  );
+});
+
+test('a missing host toast API keeps the inline success line', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  delete host.toast;
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  host.resolve(put, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  assert.equal(
+    els.get('result').textContent,
+    stringsFor('en').resSaved,
+    'the inline success line survives a missing toast API',
+  );
+});
+
+test('a successful test send reports through the host toast, not the inline region', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  els.get('test').dispatch('click');
+  await flush();
+  const req = host.requests.find((request) => request.method === 'POST' && request.path === '/test');
+  assert.ok(req, 'the test button must POST /test');
+  host.resolve(req, { ok: true });
+  await flush();
+  assert.equal(host.toastCalls.length, 1, 'exactly one toast per successful send');
+  assert.equal(host.toastCalls[0].kind, 'success');
+  assert.equal(host.toastCalls[0].message, stringsFor('en').resSent);
+  assert.equal(els.get('result').textContent, '', 'the inline region is cleared after a successful send');
+});
+
+test('a failed test send reports through the host toast', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  els.get('test').dispatch('click');
+  await flush();
+  const req = host.requests.find((request) => request.method === 'POST' && request.path === '/test');
+  host.resolve(req, { ok: false, error: 'boom' });
+  await flush();
+  assert.ok(
+    host.toastCalls.some((call) => call.kind === 'error' && call.message.includes('boom')),
+    JSON.stringify(host.toastCalls),
+  );
+  assert.equal(els.get('result').textContent, '', 'a healthy host keeps the inline region empty');
+});
+
+test('a successful save reports through the host toast, not the inline region', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  host.resolve(put, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  await flush();
+  // Field-level: the request object is created inside the vm realm, so
+  // deepStrictEqual would compare cross-realm prototypes and fail on content
+  // that is in fact identical.
+  assert.equal(host.toastCalls.length, 1, 'exactly one toast per successful save');
+  assert.equal(host.toastCalls[0].kind, 'success');
+  assert.equal(host.toastCalls[0].message, stringsFor('en').resSaved);
+  assert.equal(els.get('result').textContent, '', 'the inline region is cleared after a successful save');
+});
+
+test('a failed save reports through the host toast', async () => {
+  const { host, els } = await bootPanel();
+  await loadWith(host, els, baseView({ chatId: '42', judgeEnabled: true, judgeUrl: 'u', judgeModel: 'm', judgeKeySet: true }));
+  els.get('save').dispatch('click');
+  await flush();
+  const put = host.requests.find((request) => request.method === 'PUT');
+  put.reject(new Error('offline'));
+  await flush();
+  assert.ok(
+    host.toastCalls.some((call) => call.kind === 'error' && call.message.includes('offline')),
+    JSON.stringify(host.toastCalls),
+  );
+  assert.equal(els.get('result').textContent, '', 'a healthy host keeps the inline region empty');
 });
 
 test('a successful full save clears the language failed shield', async () => {
@@ -758,9 +1062,10 @@ test('a failed language save reports the error only while that pick is the lates
   second.reject(new Error('offline'));
   await flush();
   assert.ok(
-    els.get('result').textContent.includes('offline'),
-    `the latest pick failure is surfaced: ${els.get('result').textContent}`,
+    host.toastCalls.some((call) => call.kind === 'error' && call.message.includes('offline')),
+    'the latest pick failure is surfaced through the toast',
   );
+  assert.equal(els.get('result').textContent, '', 'a healthy host keeps the inline region empty');
 });
 
 test('overlapping language saves keep the picker shielded until the last settles', async () => {
@@ -806,10 +1111,9 @@ test('a full save before the first load completes is refused and retries the loa
     false,
     'saving must not PUT before the config finished loading',
   );
-  assert.equal(
-    els.get('result').textContent,
-    fmt(stringsFor('en').errNotLoaded),
-    'the refused save reports the not-loaded error',
+  assert.ok(
+    host.toastCalls.some((call) => call.kind === 'error' && call.message === fmt(stringsFor('en').errNotLoaded)),
+    'the refused save reports the not-loaded error through the toast',
   );
   assert.equal(
     host.requests.filter((request) => request.method === 'GET').length,
@@ -836,7 +1140,10 @@ test('the judge switch toggles the judge fields and the completeness check block
     false,
     'an incomplete judge config without a client fallback is refused',
   );
-  assert.equal(els.get('result').textContent, stringsFor('en').judgeRequired);
+  assert.ok(
+    host.toastCalls.some((call) => call.kind === 'error' && call.message === stringsFor('en').judgeRequired),
+    JSON.stringify(host.toastCalls),
+  );
 });
 
 test('a dirty judge control survives a broadcast while an untouched sibling refreshes', async () => {

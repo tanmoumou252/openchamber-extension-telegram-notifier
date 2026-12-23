@@ -791,6 +791,54 @@ test('the judge splits turn-finished into relay, complete and question', async (
   assert.match(telegramState.requests[2].body, /QUESTION QUESTION now/);
 });
 
+test('sub-agent turn outcomes are not pushed, while their blocking asks still are', async (t) => {
+  const { port, telegramState } = await withService(t, {}, { status: 200, body: JSON.stringify({ ok: true, result: {} }) });
+  await serviceCall(port, 'PUT', '/config', {
+    botToken: '123:abc', chatId: '42',
+    tplFinished: '<placeholder:evFinished></placeholder>\nMAIN {title}',
+  });
+  const subEvent = (type, content) => ({
+    v: 1,
+    requestId: 'http-test-request',
+    event: {
+      id: 'http-test-event',
+      type,
+      at: Date.now(),
+      session: { id: 'http-test-sub-session', parentId: 'http-test-session' },
+      project: { directory: path.join(repo, 'tests') },
+      linked: [],
+    },
+    content,
+  });
+
+  // A sub-agent's turn outcomes fold into the main session's turn: answering
+  // ok without sending keeps the host from dropping the event.
+  const finished = await serviceCall(port, 'POST', '/session-events', subEvent('turn-finished', {
+    type: 'turn-finished', sessionTitle: 'Sub', reply: 'done', replyTruncated: false,
+  }));
+  assert.equal(finished.status, 200);
+  assert.equal(finished.json?.ok, true);
+  const failed = await serviceCall(port, 'POST', '/session-events', subEvent('turn-failed', {
+    type: 'turn-failed', sessionTitle: 'Sub', error: { type: 'x', message: 'boom' },
+  }));
+  assert.equal(failed.json?.ok, true);
+  assert.equal(telegramState.requests.length, 0, 'sub-agent turn outcomes must not be pushed');
+
+  // A blocking ask from a sub-agent session still notifies: the main turn
+  // waits on the user, so silence would strand the pipeline.
+  const asked = await serviceCall(port, 'POST', '/session-events', subEvent('question-asked', {
+    type: 'question-asked', sessionTitle: 'Sub', ask: { kind: 'page', id: 'q1', title: 'which branch?' },
+  }));
+  assert.equal(asked.json?.ok, true);
+  assert.equal(telegramState.requests.length, 1, 'a sub-agent blocking ask must still be pushed');
+  assert.match(telegramState.requests[0].body, /which branch\?/);
+
+  // The filter is scoped to sub-agent sessions: the main session still pushes.
+  await serviceCall(port, 'POST', '/session-events', finishedEvent('Main', 'COMPLETE now'));
+  assert.equal(telegramState.requests.length, 2, 'the main session must still be pushed');
+  assert.match(telegramState.requests[1].body, /MAIN Main/);
+});
+
 test('a judge failure falls back to the finished notification', async (t) => {
   let mode = 'invalid';
   const judge = await startFakeJudge((req, res) => {

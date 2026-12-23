@@ -1,6 +1,14 @@
+<p align="center">
+  <img src="telegram-banner.svg" alt="Telegram Notifier banner" width="600">
+</p>
+
 # Telegram Notifier
 
-An OpenChamber extension that forwards session events to Telegram. Supports four event types: turn finished, turn failed, permission requested, and answer pending. Default notifications include the repository name, worktree directory, branch name, and session title. Custom message templates can append failure reasons, permission details, or agent reply content.
+<p align="center">
+  <img src="preview.png" alt="Telegram Notifier preview" width="800">
+</p>
+
+An OpenChamber extension that forwards session events to Telegram. Supports four event types: turn finished, turn failed, permission requested, and answer pending. Default notifications include the repository name, worktree directory, branch name, and session title. Custom message templates can append failure reasons, permission details, or agent reply content. Events from sub-agent sessions are filtered: their turn finished/failed outcomes fold into the main session's own turn and are not pushed, while permission and question prompts from a sub-agent still notify because the main turn waits on you.
 
 [中文说明](README.zh-CN.md)
 

@@ -82,14 +82,14 @@ const waitForLog = async (needle, timeoutMs = 3000) => {
 };
 
 /** A request in the host's wire format (SESSION_EVENTS_WIRE_VERSION = 1). */
-const event = (type, directory, content) => ({
+const event = (type, directory, content, parentId = null) => ({
   v: 1,
   requestId: 'req_' + Math.random().toString(36).slice(2),
   event: {
     id: 'evt_' + Math.random().toString(36).slice(2),
     type,
     at: Date.now(),
-    session: { id: 'ses_smoke', parentId: null },
+    session: { id: 'ses_smoke', parentId },
     project: { directory },
     linked: [],
   },
@@ -240,6 +240,17 @@ try {
   const idle = await call('POST', '/session-events', event('turn-started', repoDir, { sessionTitle }), 'en');
   check('an event with nothing to report sends nothing', log.trim() === '');
   check('...and is still answered ok', idle.json && idle.json.ok === true, JSON.stringify(idle.json));
+
+  // Sub-agent sessions report internal status: their turn outcomes fold into
+  // the main session's turn, so they must not push a second notification. The
+  // answer arrives only after the handler decides, so an empty log here proves
+  // no send was attempted.
+  log = '';
+  const sub = await call('POST', '/session-events',
+    event('turn-finished', repoDir, { reply: secretReply, replyTruncated: false }, 'ses_main'), 'en');
+  check('a sub-agent turn outcome pushes nothing',
+    log.trim() === '' && sub.json && sub.json.ok === true,
+    `log="${log.trim()}" answer=${JSON.stringify(sub.json)}`);
 
   // Custom templates: the built-in layout is replaced, and the reply variable
   // is an explicit opt-in — the default-path assertion above still holds.

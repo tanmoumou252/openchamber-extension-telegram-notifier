@@ -860,6 +860,17 @@ const server = http.createServer((req, res) => {
           json(res, 400, { ok: false, error: 'not a session event this service understands' });
           return;
         }
+        // Sub-agent sessions report internal status: their turn outcomes are
+        // folded into the main session's own turn, so pushing them would
+        // double-report every delegated task. Blocking asks (permission /
+        // question) still notify because the main turn waits on the user.
+        if (
+          request.event.session.parentId &&
+          (request.event.type === 'turn-finished' || request.event.type === 'turn-failed')
+        ) {
+          json(res, 200, { ok: true });
+          return;
+        }
         try {
           const config = readConfig();
           const locale = await messageLocaleFor(config, requestedLocale);

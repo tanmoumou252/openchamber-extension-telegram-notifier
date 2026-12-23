@@ -50,6 +50,10 @@ type ConfigView = {
 
 type CallResult = { ok: boolean; error?: string };
 
+// The repository the footer link opens. Mirrors the anchor href in
+// panel/index.html (the no-JS fallback); the host bridge needs a string.
+const REPO_URL = 'https://github.com/tanmoumou252/openchamber-extension-telegram-notifier';
+
 const host = connectHost();
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -75,6 +79,7 @@ const saveLabel = $('saveLabel');
 const testBtn = $<HTMLButtonElement>('test');
 const testLabel = $('testLabel');
 const resultEl = $('result');
+const ghLink = $<HTMLAnchorElement>('ghLink');
 const tplModeSelect = $<HTMLSelectElement>('tplMode');
 const tplHint = $('tplHint');
 const tplEditors = $('tplEditors');
@@ -301,6 +306,8 @@ const applyLocale = (): void => {
   saveLabel.textContent = saving ? strings.btnSaveBusy : strings.btnSave;
   testLabel.textContent = testing ? strings.btnTestBusy : strings.btnTest;
   tokenToggle.setAttribute('aria-label', tokenRevealed ? strings.tokenHide : strings.tokenShow);
+  ghLink.title = strings.linkRepo;
+  ghLink.setAttribute('aria-label', strings.linkRepo);
 
   tplHint.textContent = strings.hintTemplate;
   renderVarTable();
@@ -312,9 +319,45 @@ const applyLocale = (): void => {
   renderStatus();
 };
 
+/** Bumped by every inline feedback write. An in-flight toast completion
+ *  applies only while no newer feedback has landed, so resolving or
+ *  rejecting an older toast cannot clear or replace newer inline feedback
+ *  (e.g. a failed Test landing while a save toast is still pending). */
+let feedbackEpoch = 0;
+
 const setResult = (kind: 'info' | 'ok' | 'err', text: string): void => {
   resultEl.className = 'result ' + kind;
   resultEl.textContent = text;
+  feedbackEpoch += 1;
+};
+
+/**
+ * Host-rendered toast is the single feedback channel on a healthy host: the
+ * host draws it above the webview, so panel layout changes (expanding
+ * sections, dropdowns) can never cover it. The inline region is only a
+ * safety net for hosts without the toast API or a refused delivery, so a
+ * healthy host keeps the area under the buttons empty. A rejected host
+ * promise never becomes an unhandled rejection, and a stale completion
+ * cannot clobber newer feedback.
+ */
+const toast = async (kind: 'info' | 'success' | 'error', message: string): Promise<void> => {
+  // Bump the epoch at start so un-awaited, overlapping toasts each own a
+  // distinct identity: only the newest started toast may apply its
+  // completion, and older completions stay inert.
+  feedbackEpoch += 1;
+  const epochAtStart = feedbackEpoch;
+  if (host.toast) {
+    try {
+      await host.toast({ kind, message });
+      if (epochAtStart === feedbackEpoch) setResult('info', '');
+      return;
+    } catch {
+      // Host refused the delivery: keep the inline record below.
+    }
+  }
+  if (epochAtStart === feedbackEpoch) {
+    setResult(kind === 'success' ? 'ok' : kind === 'error' ? 'err' : 'info', message);
+  }
 };
 
 tokenToggle.addEventListener('click', () => {
@@ -455,7 +498,7 @@ const loadConfig = async (): Promise<void> => {
     configLoaded = true;
   } catch (error) {
     setStatus('error');
-    setResult('err', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
+    void toast('error', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
   }
 };
 
@@ -481,7 +524,7 @@ const persistLanguages = async (changed: 'ui' | 'msg'): Promise<void> => {
     // cannot roll it back while the user can retry. Surface the error only
     // while this pick is still the latest.
     if (at === revisionAt(ctl)) {
-      setResult('err', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
+      void toast('error', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
     }
   }
 };
@@ -495,7 +538,7 @@ const save = async (): Promise<void> => {
     // Retry the load instead of submitting an uninitialized form; this click
     // is the retry entry when the first load failed.
     void loadConfig();
-    setResult('err', fmt(strings.errNotLoaded));
+    void toast('error', fmt(strings.errNotLoaded));
     return;
   }
   saving = true;
@@ -522,7 +565,7 @@ const save = async (): Promise<void> => {
       // documented fallback), so a partial edit must not block saving the
       // rest of the form.
       if (!judgeUrlTyped.trim() || !judgeModelTyped.trim() || !(judgeKeyTyped.length > 0 || savedJudgeKeySet)) {
-        setResult('err', strings.judgeRequired);
+        void toast('error', strings.judgeRequired);
         return;
       }
     }
@@ -583,9 +626,12 @@ const save = async (): Promise<void> => {
     }
     if (judgeKeyTyped && shouldReset(judgeKeyInput.value.trim(), judgeKeyTyped)) judgeKeyInput.value = '';
     if (shouldReset(tokenInput.value.trim(), token)) tokenInput.value = '';
-    setResult('ok', strings.resSaved);
+    // Success feedback lives in a host toast, un-awaited so `saving` resets
+    // as soon as the service operation finishes; the helper handles host
+    // rejection and the inline safety net internally.
+    void toast('success', strings.resSaved);
   } catch (error) {
-    setResult('err', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
+    void toast('error', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
   } finally {
     saving = false;
     saveBtn.disabled = false;
@@ -600,10 +646,15 @@ const test = async (): Promise<void> => {
   testLabel.textContent = strings.btnTestBusy;
   try {
     const r = (await callService('POST', '/test')) as CallResult;
-    if (r.ok) setResult('ok', strings.resSent);
-    else setResult('err', fmt(strings.resFailed, { error: r.error ?? strings.unknownError }));
+    if (r.ok) {
+      // Same treatment as a successful save: un-awaited success feedback;
+      // the helper handles host rejection and the inline fallback.
+      void toast('success', strings.resSent);
+    } else {
+      void toast('error', fmt(strings.resFailed, { error: r.error ?? strings.unknownError }));
+    }
   } catch (error) {
-    setResult('err', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
+    void toast('error', fmt(strings.resFailed, { error: error instanceof Error ? error.message : String(error) }));
   } finally {
     testing = false;
     testBtn.disabled = false;
@@ -613,6 +664,63 @@ const test = async (): Promise<void> => {
 
 saveBtn.addEventListener('click', () => void save());
 testBtn.addEventListener('click', () => void test());
+// The panel lives inside the host webview: route the repository link through
+// the host so the click lands in the user's browser. Without a host bridge
+// the anchor navigates by default.
+ghLink.addEventListener('click', (event) => {
+  // No host bridge: leave the default alone so the anchor navigates natively.
+  if (!host.openUrl) return;
+  event.preventDefault();
+  host.openUrl(REPO_URL).catch(() => {
+    // The host could not open it: activate a native anchor so the click still
+    // leads somewhere instead of dying with the rejected request.
+    const fallback = document.createElement('a');
+    fallback.href = REPO_URL;
+    fallback.target = '_blank';
+    fallback.rel = 'noopener noreferrer';
+    document.body.appendChild(fallback);
+    fallback.click();
+    fallback.remove();
+  });
+});
+
+// The native resize grip cannot be hidden outside Blink (and Blink renders it
+// differently across versions), so native resizing is off and the hand-drawn
+// capsule becomes the single, real resize handle on every engine: it is
+// injected into each template wrapper and drags the textarea height.
+const MIN_TEMPLATE_HEIGHT = 108;
+for (const wrap of Array.from(document.querySelectorAll<HTMLElement>('.ta-wrap'))) {
+  const area = wrap.querySelector('textarea');
+  if (!area) continue;
+  const handle = document.createElement('span');
+  handle.className = 'ta-resize';
+  wrap.appendChild(handle);
+  // One drag at a time, pinned to a pointerId: extra starts and events from
+  // other pointers are ignored, and only the owning pointer's end clears it.
+  let activePointerId: number | null = null;
+  let startY = 0;
+  let startHeight = 0;
+  handle.addEventListener('pointerdown', (event) => {
+    if (activePointerId !== null) return;
+    activePointerId = event.pointerId;
+    startY = event.clientY;
+    startHeight = area.getBoundingClientRect().height;
+    handle.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (activePointerId !== event.pointerId) return;
+    const height = Math.max(MIN_TEMPLATE_HEIGHT, startHeight + (event.clientY - startY));
+    area.style.height = `${height}px`;
+  });
+  const stopDragging = (event: PointerEvent): void => {
+    if (activePointerId !== event.pointerId) return;
+    activePointerId = null;
+    handle.releasePointerCapture?.(event.pointerId);
+  };
+  handle.addEventListener('pointerup', stopDragging);
+  handle.addEventListener('pointercancel', stopDragging);
+}
 for (const input of [tokenInput, chatInput, proxyInput]) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') void save();

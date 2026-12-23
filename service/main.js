@@ -348,6 +348,7 @@ var LOCALES = [
 var EN = {
   appTitle: "Telegram Notifier",
   appSubtitle: "Push session events to your phone",
+  linkRepo: "Update or report an issue",
   statusConnecting: "Connecting to the local service…",
   statusConfigured: "Configured · Chat ID {chatId}",
   statusIncomplete: "Incomplete: both Bot Token and Chat ID are required",
@@ -426,6 +427,7 @@ var PARTIALS = {
   en: {},
   "zh-CN": {
     appSubtitle: "把会话事件推送到手机",
+    linkRepo: "更新或反馈问题",
     statusConnecting: "正在连接本地服务…",
     statusConfigured: "已配置 · Chat ID {chatId}",
     statusIncomplete: "配置不完整：Bot Token 与 Chat ID 都需要填写",
@@ -496,6 +498,7 @@ var PARTIALS = {
   },
   "zh-TW": {
     appSubtitle: "將工作階段事件推播到手機",
+    linkRepo: "更新或回報問題",
     statusConnecting: "正在連線至本機服務…",
     statusConfigured: "已設定 · Chat ID {chatId}",
     statusIncomplete: "設定不完整：Bot Token 與 Chat ID 都要填寫",
@@ -564,6 +567,7 @@ var PARTIALS = {
   },
   ja: {
     appSubtitle: "セッションイベントをスマホへ通知",
+    linkRepo: "更新または不具合の報告",
     statusConnecting: "ローカルサービスに接続中…",
     statusConfigured: "設定済み · Chat ID {chatId}",
     statusIncomplete: "設定が不完全です：Bot Token と Chat ID の両方が必要です",
@@ -632,6 +636,7 @@ var PARTIALS = {
   },
   ko: {
     appSubtitle: "세션 이벤트를 휴대폰으로 받기",
+    linkRepo: "업데이트 또는 문제 신고",
     statusConnecting: "로컬 서비스에 연결 중…",
     statusConfigured: "설정됨 · Chat ID {chatId}",
     statusIncomplete: "설정 불완전: Bot Token과 Chat ID 모두 필요합니다",
@@ -700,6 +705,7 @@ var PARTIALS = {
   },
   de: {
     appSubtitle: "Sitzungsereignisse aufs Handy schicken",
+    linkRepo: "Aktualisieren oder Problem melden",
     statusConnecting: "Verbinde mit dem lokalen Dienst…",
     statusConfigured: "Eingerichtet · Chat-ID {chatId}",
     statusIncomplete: "Unvollständig: Bot-Token und Chat-ID werden beide benötigt",
@@ -768,6 +774,7 @@ var PARTIALS = {
   },
   es: {
     appSubtitle: "Envía eventos de la sesión a tu teléfono",
+    linkRepo: "Actualizar o reportar un problema",
     statusConnecting: "Conectando con el servicio local…",
     statusConfigured: "Configurado · Chat ID {chatId}",
     statusIncomplete: "Incompleto: se necesitan el Bot Token y el Chat ID",
@@ -836,6 +843,7 @@ var PARTIALS = {
   },
   fr: {
     appSubtitle: "Envoyez les événements de session sur votre téléphone",
+    linkRepo: "Mettre à jour ou signaler un problème",
     statusConnecting: "Connexion au service local…",
     statusConfigured: "Configuré · Chat ID {chatId}",
     statusIncomplete: "Incomplet : le Bot Token et le Chat ID sont tous deux requis",
@@ -904,6 +912,7 @@ var PARTIALS = {
   },
   "pt-BR": {
     appSubtitle: "Envie eventos da sessão para o celular",
+    linkRepo: "Atualizar ou relatar um problema",
     statusConnecting: "Conectando ao serviço local…",
     statusConfigured: "Configurado · Chat ID {chatId}",
     statusIncomplete: "Incompleto: são necessários o Bot Token e o Chat ID",
@@ -972,6 +981,7 @@ var PARTIALS = {
   },
   ru: {
     appSubtitle: "Отправляет события сессии на телефон",
+    linkRepo: "Обновить или сообщить о проблеме",
     statusConnecting: "Подключение к локальному сервису…",
     statusConfigured: "Настроено · Chat ID {chatId}",
     statusIncomplete: "Неполно: нужны и Bot Token, и Chat ID",
@@ -1040,6 +1050,7 @@ var PARTIALS = {
   },
   it: {
     appSubtitle: "Invia gli eventi della sessione al telefono",
+    linkRepo: "Aggiorna o segnala un problema",
     statusConnecting: "Connessione al servizio locale…",
     statusConfigured: "Configurato · Chat ID {chatId}",
     statusIncomplete: "Incomplete: servono sia il Bot Token sia il Chat ID",
@@ -1108,6 +1119,7 @@ var PARTIALS = {
   },
   nl: {
     appSubtitle: "Stuur sessiegebeurtenissen naar je telefoon",
+    linkRepo: "Bijwerken of een probleem melden",
     statusConnecting: "Verbinden met de lokale dienst…",
     statusConfigured: "Ingesteld · Chat-ID {chatId}",
     statusIncomplete: "Onvolledig: zowel Bot Token als Chat-ID zijn nodig",
@@ -1176,6 +1188,7 @@ var PARTIALS = {
   },
   pl: {
     appSubtitle: "Wysyła zdarzenia sesji na telefon",
+    linkRepo: "Zaktualizuj lub zgłoś problem",
     statusConnecting: "Łączenie z usługą lokalną…",
     statusConfigured: "Skonfigurowano · Chat ID {chatId}",
     statusIncomplete: "Niekompletnie: wymagane są zarówno Bot Token, jak i Chat ID",
@@ -1244,6 +1257,7 @@ var PARTIALS = {
   },
   tr: {
     appSubtitle: "Oturum olaylarını telefonunuza gönderin",
+    linkRepo: "Güncelle veya sorun bildir",
     statusConnecting: "Yerel servise bağlanılıyor…",
     statusConfigured: "Yapılandırıldı · Chat ID {chatId}",
     statusIncomplete: "Eksik: hem Bot Token hem de Chat ID gerekli",
@@ -1312,6 +1326,7 @@ var PARTIALS = {
   },
   ar: {
     appSubtitle: "أرسل أحداث الجلسة إلى هاتفك",
+    linkRepo: "التحديث أو الإبلاغ عن مشكلة",
     statusConnecting: "جارٍ الاتصال بالخدمة المحلية…",
     statusConfigured: "تم الإعداد · مُعرّف المحادثة {chatId}",
     statusIncomplete: "غير مكتمل: يلزم كلٌّ من رمز البوت ومُعرّف المحادثة",
@@ -1380,6 +1395,7 @@ var PARTIALS = {
   },
   he: {
     appSubtitle: "שולח אירועי שיחה לטלפון שלך",
+    linkRepo: "עדכון או דיווח על תקלה",
     statusConnecting: "מתחבר לשירות המקומי…",
     statusConfigured: "מוגדר · מזהה צ'אט {chatId}",
     statusIncomplete: "לא שלם: נדרשים גם Bot Token וגם Chat ID",
@@ -2570,6 +2586,10 @@ var server = import_node_http2.default.createServer((req, res) => {
       const request = readSessionEventRequest(body);
       if (!request) {
         json(res, 400, { ok: false, error: "not a session event this service understands" });
+        return;
+      }
+      if (request.event.session.parentId && (request.event.type === "turn-finished" || request.event.type === "turn-failed")) {
+        json(res, 200, { ok: true });
         return;
       }
       try {

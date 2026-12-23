@@ -1,6 +1,6 @@
 {
   "name": "openchamber-extension-telegram-notifier",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "OpenChamber extension: pushes session events (finished, failed, permission, question) to Telegram.",
   "license": "MIT",

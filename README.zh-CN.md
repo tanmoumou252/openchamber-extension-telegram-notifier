@@ -1,6 +1,14 @@
+<p align="center">
+  <img src="telegram-banner.svg" alt="Telegram Notifier banner" width="600">
+</p>
+
 # Telegram Notifier
 
-OpenChamber 扩展，将会话事件转发至 Telegram。支持四类事件：回合完成、回合失败、请求授权、等待回答。默认通知包含仓库名、worktree 目录、分支名和会话标题。可通过自定义消息模板追加失败原因、授权详情或 agent 回复内容。
+<p align="center">
+  <img src="preview.png" alt="Telegram Notifier preview" width="800">
+</p>
+
+OpenChamber 扩展，将会话事件转发至 Telegram。支持四类事件：回合完成、回合失败、请求授权、等待回答。默认通知包含仓库名、worktree 目录、分支名和会话标题。可通过自定义消息模板追加失败原因、授权详情或 agent 回复内容。子代理会话的回合完成/失败不推送（其结果并入主会话自己的回合），但子代理的授权与提问请求仍会通知——主回合在等你回复。
 
 [English](README.md)
 
